@@ -13,7 +13,7 @@
 	},
 	"files": ["src"],
 	"engines": {
-		"node": ">=25.0.0"
+		"node": ">=23.6.0"
 	},
 	"devDependencies": {
 		"@types/node": "^22.0.0",

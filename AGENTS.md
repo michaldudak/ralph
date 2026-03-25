@@ -9,6 +9,7 @@ Ralph is an autonomous AI development loop CLI that repeatedly runs Claude Code 
 - **Language:** TypeScript (no build step — Node runs `.ts` files natively)
 - **Runtime:** Node.js >= 23.6.0
 - **Package manager:** pnpm
+- **Linter:** ESLint (flat config in `eslint.config.js`)
 - **Formatter:** Prettier
 - **Type checker:** TypeScript (`tsc --noEmit`)
 
@@ -29,8 +30,9 @@ All source files live in `src/`:
 Always run these checks before considering a task complete:
 
 ```sh
+pnpm lint
 pnpm typecheck
 pnpm format
 ```
 
-Both must pass with no errors. Fix any issues before finishing.
+All must pass with no errors. Fix any issues before finishing.

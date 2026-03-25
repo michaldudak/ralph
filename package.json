@@ -4,22 +4,14 @@
 	"description": "Autonomous AI development loop for Claude Code & OpenAI Codex",
 	"type": "module",
 	"bin": {
-		"ralph": "./cli.ts"
+		"ralph": "./src/cli.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."
 	},
-	"files": [
-		"cli.ts",
-		"loop.ts",
-		"agent.ts",
-		"review.ts",
-		"session.ts",
-		"validate.ts",
-		"log.ts"
-	],
+	"files": ["src"],
 	"engines": {
 		"node": ">=25.0.0"
 	},

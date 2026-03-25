@@ -1,0 +1,45 @@
+{
+	"name": "ralph",
+	"version": "1.0.0",
+	"description": "Autonomous AI development loop for Claude Code & OpenAI Codex",
+	"type": "module",
+	"bin": {
+		"ralph": "./cli.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc",
+		"format": "prettier --write .",
+		"format:check": "prettier --check ."
+	},
+	"files": [
+		"cli.ts",
+		"loop.ts",
+		"agent.ts",
+		"review.ts",
+		"session.ts",
+		"validate.ts",
+		"log.ts"
+	],
+	"engines": {
+		"node": ">=25.0.0"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"@types/yargs": "^17.0.35",
+		"prettier": "^3.8.1",
+		"typescript": "^5.8.0"
+	},
+	"license": "MIT",
+	"keywords": [
+		"cli",
+		"ai",
+		"claude",
+		"codex",
+		"autonomous",
+		"development",
+		"loop"
+	],
+	"dependencies": {
+		"yargs": "^18.0.0"
+	}
+}

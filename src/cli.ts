@@ -24,6 +24,11 @@ const argv = await yargs(hideBin(process.argv))
 		default: 'claude',
 		describe: 'AI agent: claude or codex',
 	})
+	.option('model', {
+		alias: 'm',
+		type: 'string',
+		describe: 'Model variant to use (e.g. haiku, gpt-4.1-mini)',
+	})
 	.option('max-iterations', {
 		alias: 'n',
 		type: 'number',
@@ -98,6 +103,7 @@ if (argv.reviewPrompt) {
 
 const config: Config = {
 	agent: argv.agent as AgentName,
+	model: argv.model ?? null,
 	maxIterations: argv.maxIterations,
 	timeoutMinutes: argv.timeout,
 	prompt,
@@ -163,7 +169,7 @@ if (config.clean && result.completed) {
 function printDryRun(config: Config, session: Session): void {
 	console.log(`
 ${log.bold('─── Dry Run ────────────────────────────────────────────')}
-  Agent:           ${log.cyan(config.agent)}
+  Agent:           ${log.cyan(config.agent)}${config.model ? ` (${config.model})` : ''}
   Max iterations:  ${config.maxIterations}
   Timeout:         ${config.timeoutMinutes}min per iteration
   Review agent:    ${config.reviewAgent ?? log.dim('none')}
@@ -193,7 +199,7 @@ function printSummary(config: Config, result: LoopResult, session: Session): voi
 	console.log(`
 ${log.bold('─── Summary ────────────────────────────────────────────')}
   Status:      ${statusLabel}
-  Agent:       ${config.agent}
+  Agent:       ${config.agent}${config.model ? ` (${config.model})` : ''}
   Iterations:  ${result.iteration} / ${config.maxIterations}
   Elapsed:     ${elapsed}s
   Session:     ${session.id}${config.reviewAgent ? `\n  Review:      ${config.reviewAgent}` : ''}

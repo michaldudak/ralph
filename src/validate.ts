@@ -3,6 +3,7 @@ import type { AgentName } from './agent.ts';
 
 export interface Config {
 	agent: AgentName;
+	model: string | null;
 	maxIterations: number;
 	timeoutMinutes: number;
 	prompt: string;

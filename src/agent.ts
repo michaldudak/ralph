@@ -4,6 +4,7 @@ export type AgentName = 'claude' | 'codex';
 
 export interface AgentOptions {
 	agent: AgentName;
+	model?: string | null;
 	prompt: string;
 	timeoutMs: number;
 	verbose: boolean;
@@ -15,16 +16,24 @@ export interface AgentResult {
 	timedOut: boolean;
 }
 
-/** Maps an agent name to its CLI command and argument list. */
-function buildCommand(agent: AgentName, prompt: string): { cmd: string; args: string[] } {
+/** Maps an agent name, optional model, and prompt to its CLI command and argument list. */
+function buildCommand(
+	agent: AgentName,
+	prompt: string,
+	model?: string | null,
+): { cmd: string; args: string[] } {
 	switch (agent) {
-		case 'claude':
-			return {
-				cmd: 'claude',
-				args: ['-p', prompt, '--output-format', 'text', '--dangerously-skip-permissions'],
-			};
-		case 'codex':
-			return { cmd: 'codex', args: ['exec', '--full-auto', '--skip-git-repo-check', prompt] };
+		case 'claude': {
+			const args = ['-p', prompt, '--output-format', 'text', '--dangerously-skip-permissions'];
+			if (model) args.push('--model', model);
+			return { cmd: 'claude', args };
+		}
+		case 'codex': {
+			const args = ['exec', '--full-auto', '--skip-git-repo-check'];
+			if (model) args.push('--model', model);
+			args.push(prompt);
+			return { cmd: 'codex', args };
+		}
 		default:
 			throw new Error(`Unknown agent: ${agent}`);
 	}
@@ -33,12 +42,13 @@ function buildCommand(agent: AgentName, prompt: string): { cmd: string; args: st
 /** Spawns the agent CLI as a child process, captures its output, and enforces a timeout with graceful shutdown. */
 export function runAgent({
 	agent,
+	model,
 	prompt,
 	timeoutMs,
 	verbose,
 }: AgentOptions): Promise<AgentResult> {
 	return new Promise((resolve) => {
-		const { cmd, args } = buildCommand(agent, prompt);
+		const { cmd, args } = buildCommand(agent, prompt, model);
 
 		const child = spawn(cmd, args, {
 			stdio: ['ignore', 'pipe', 'pipe'],

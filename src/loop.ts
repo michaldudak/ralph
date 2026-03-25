@@ -28,7 +28,7 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 
 	console.log(
 		`${log.bold(log.cyan('🔁 ralph'))} — starting autonomous loop\n` +
-			`   ${log.dim(`Agent: ${config.agent} | Max: ${config.maxIterations} | Timeout: ${config.timeoutMinutes}min`)}`
+			`   ${log.dim(`Agent: ${config.agent}${config.model ? ` (${config.model})` : ''} | Max: ${config.maxIterations} | Timeout: ${config.timeoutMinutes}min`)}`
 	);
 	console.log();
 
@@ -45,6 +45,7 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 
 		const result = await runAgent({
 			agent: config.agent,
+			model: config.model,
 			prompt,
 			timeoutMs,
 			verbose: config.verbose,
@@ -76,20 +77,22 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 
 		await session.saveIteration(iteration, { output: result.output, status: 'OK' });
 
-		// Check task-done first — if the agent marked a task complete,
-		// continue to the next iteration even if it also output all-done
-		if (result.output.includes(TASK_DONE)) {
+		const hasTaskDone = result.output.includes(TASK_DONE);
+		const hasAllDone = result.output.includes(ALL_DONE);
+
+		// All done — no more pending tasks
+		if (hasAllDone) {
+			const elapsedMs = Date.now() - start;
+			log.ok(`All done at iteration ${iteration}`);
+			return { completed: true, status: 'completed', iteration, elapsedMs };
+		}
+
+		// Single task finished, more remain
+		if (hasTaskDone) {
 			log.ok(`Task completed at iteration ${iteration} — moving to next task`);
 			console.log();
 			await sleep(2_000);
 			continue;
-		}
-
-		// Check for all-done (all tasks complete or single task finished)
-		if (result.output.includes(ALL_DONE)) {
-			const elapsedMs = Date.now() - start;
-			log.ok(`All done at iteration ${iteration}`);
-			return { completed: true, status: 'completed', iteration, elapsedMs };
 		}
 
 		log.info('No completion signal found — continuing...');

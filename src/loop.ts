@@ -1,7 +1,7 @@
 import { log } from './log.ts';
 import { runAgent } from './agent.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { buildPrompt } from './prompts.ts';
+import { ALL_DONE, buildPrompt, TASK_DONE } from './prompts.ts';
 import type { Config } from './validate.ts';
 import type { Session } from './session.ts';
 
@@ -11,9 +11,6 @@ export interface LoopResult {
 	iteration: number;
 	elapsedMs: number;
 }
-
-export const TASK_DONE = '<ralph:task-done>';
-export const ALL_DONE = '<ralph:all-done>';
 
 const RATE_LIMIT_PATTERNS = [
 	/rate.?limit/i,

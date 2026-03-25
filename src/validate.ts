@@ -9,6 +9,7 @@ export interface Config {
 	reviewAgent: AgentName | null;
 	reviewPrompt: string | null;
 	tasks: string;
+	priority: string | null;
 	dryRun: boolean;
 	verbose: boolean;
 	clean: boolean;

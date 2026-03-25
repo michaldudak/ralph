@@ -1,7 +1,7 @@
 import { log } from './log.ts';
 import { runAgent } from './agent.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DEFAULT_REVIEW_PROMPT, REVIEW_PROMISE } from './prompts.ts';
+import { DEFAULT_REVIEW_PROMPT, REVIEW_DONE } from './prompts.ts';
 import type { Config } from './validate.ts';
 import type { Session } from './session.ts';
 
@@ -37,7 +37,7 @@ export async function runReview(config: Config, session: Session): Promise<void>
 			continue;
 		}
 
-		if (result.output.includes(REVIEW_PROMISE)) {
+		if (result.output.includes(REVIEW_DONE)) {
 			log.ok('Code review complete');
 			return;
 		}

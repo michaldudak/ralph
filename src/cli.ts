@@ -55,6 +55,11 @@ const argv = await yargs(hideBin(process.argv))
 		demandOption: true,
 		describe: 'File containing a task list for the agent to work through',
 	})
+	.option('priority', {
+		alias: 'p',
+		type: 'string',
+		describe: 'Strategy for picking the next task (default: first unchecked)',
+	})
 	.option('dry-run', {
 		alias: 'd',
 		type: 'boolean',
@@ -99,6 +104,7 @@ const config: Config = {
 	reviewAgent: (argv.review as AgentName) ?? null,
 	reviewPrompt,
 	tasks: resolve(argv.tasks),
+	priority: argv.priority ?? null,
 	dryRun: argv.dryRun,
 	verbose: argv.verbose,
 	clean: argv.clean,

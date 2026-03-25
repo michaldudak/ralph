@@ -61,13 +61,15 @@ export function buildPrompt(config: {
 	reviewAgent?: string | null;
 	priority?: string | null;
 }): string {
-	let prompt = '';
+	let prompt = TASK_MODE_PREAMBLE + '\n\n';
 
-	prompt += TASK_MODE_PREAMBLE + '\n\n';
-	prompt +=
-		"The following is the user's general prompt that applies to every iteration of the loop:\n\n";
-	prompt += config.prompt;
-	prompt += "\n\nThis is the end of the user's prompt.\n";
+	if (config.prompt) {
+		prompt +=
+			"The following is the user's general prompt that applies to every iteration of the loop:\n\n";
+		prompt += config.prompt;
+		prompt += "\n\nThis is the end of the user's prompt.\n";
+	}
+
 	prompt += buildTaskInstructions(config.tasks, !!config.reviewAgent, config.priority);
 
 	return prompt;

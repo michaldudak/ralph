@@ -17,7 +17,7 @@ import type { Session } from './session.ts';
 
 const argv = await yargs(hideBin(process.argv))
 	.scriptName('ralph')
-	.usage('$0 [options] <prompt>')
+	.usage('$0 [options] [prompt]')
 	.option('agent', {
 		alias: 'a',
 		type: 'string',
@@ -83,17 +83,19 @@ const argv = await yargs(hideBin(process.argv))
 		default: false,
 		describe: 'Remove session data after a successful run',
 	})
-	.example('$0 --tasks todo.md "Work through the task list"', 'Basic usage')
+	.example('$0 --tasks todo.md', 'Tasks only — prompt lives in the tasks file')
+	.example('$0 --tasks todo.md "Work through the task list"', 'Tasks with a general prompt')
 	.example('$0 --tasks todo.md -a codex -r claude -n 30 "Build REST API."', 'Codex with Claude review')
 	.example('$0 --tasks todo.md -f prompt.md', 'Prompt from file')
 	.version('1.0.0')
 	.parse();
 
-// Resolve prompt
+// Resolve prompt — optional when tasks file is provided
 let prompt = (argv._ as string[]).join(' ');
 if (argv.file) {
 	prompt = await readFile(resolve(argv.file), 'utf-8');
 }
+prompt = prompt.trim();
 
 // Resolve review prompt
 let reviewPrompt: string | null = null;

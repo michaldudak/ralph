@@ -35,10 +35,6 @@ export function validateConfig(config: Config): void {
 		);
 	}
 
-	if (!config.prompt?.trim()) {
-		throw new Error('No prompt provided. Pass a string or use -f <file>.');
-	}
-
 	if (!Number.isFinite(config.maxIterations) || config.maxIterations < 1) {
 		throw new Error('--max-iterations must be a positive integer.');
 	}

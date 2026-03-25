@@ -1,30 +1,9 @@
 import { log } from './log.ts';
 import { runAgent } from './agent.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { DEFAULT_REVIEW_PROMPT, REVIEW_PROMISE } from './prompts.ts';
 import type { Config } from './validate.ts';
 import type { Session } from './session.ts';
-
-const REVIEW_PROMISE = '<promise>REVIEW_DONE</promise>';
-
-const DEFAULT_REVIEW_PROMPT = `\
-You are a code reviewer. Review the recent changes in this repository.
-
-Focus on:
-1. **Correctness** — Does the code do what it claims? Are there logic bugs?
-2. **Security** — Any obvious vulnerabilities, injection risks, or leaked secrets?
-3. **Testing** — Are changes covered by tests? Are tests meaningful?
-4. **Simplicity** — Is anything over-engineered or unnecessarily complex?
-5. **Documentation** — Are public APIs and non-obvious logic documented?
-
-Check git log and git diff for recent changes. Be specific: reference file names
-and line numbers. Categorize findings as CRITICAL / MAJOR / MINOR / SUGGESTION.
-
-If you find issues, fix them directly. Commit each fix separately with a
-descriptive message prefixed with "review:".
-
-When the review is complete and all issues are addressed, output:
-${REVIEW_PROMISE}
-`;
 
 const MAX_REVIEW_ITERATIONS = 5;
 

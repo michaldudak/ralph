@@ -1,6 +1,7 @@
 import { log } from './log.ts';
 import { runAgent } from './agent.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { buildPrompt } from './prompts.ts';
 import type { Config } from './validate.ts';
 import type { Session } from './session.ts';
 
@@ -21,23 +22,6 @@ const RATE_LIMIT_PATTERNS = [
 	/quota exceeded/i,
 	/overloaded/i,
 ];
-
-/** Builds the full prompt by appending task-list and completion instructions as needed. */
-export function buildPrompt(config: Config): string {
-	let prompt = config.prompt;
-
-	if (config.tasks) {
-		const completionCriteria = config.reviewAgent
-			? 'A task can only be considered complete after the review passes'
-			: 'When you consider a task finished, mark it as completed';
-		prompt += `\n\nThe ${config.tasks} file contains a list of tasks for you to complete. Pick only the first unchecked task (unless instructed otherwise) and focus solely on it. ${completionCriteria}.`;
-		prompt += `\n\nWhen you finish the current task, output exactly ${TASK_DONE} as the last thing in your response. When there are no more pending tasks, output exactly ${ALL_DONE} instead.`;
-	} else {
-		prompt += `\n\nWhen you have fully completed the task, output exactly ${ALL_DONE} as the last thing in your response.`;
-	}
-
-	return prompt;
-}
 
 /** Runs the agent in a loop until it emits the completion promise, hits max iterations, or errors out. Handles timeouts and rate-limit backoff between iterations. */
 export async function runLoop(config: Config, session: Session): Promise<LoopResult> {

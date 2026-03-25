@@ -47,31 +47,19 @@ function buildTaskInstructions(tasksPath: string, hasReviewAgent: boolean): stri
 	);
 }
 
-/** Assembles the simple completion instruction for non-task mode. */
-function buildCompletionInstruction(): string {
-	return `\n\nWhen you have fully completed the task, output exactly ${ALL_DONE} as the last thing in your response.`;
-}
-
 /** Builds the full agent prompt by combining the task-mode preamble, user prompt, and completion instructions. */
 export function buildPrompt(config: {
 	prompt: string;
-	tasks?: string | null;
+	tasks: string;
 	reviewAgent?: string | null;
 }): string {
 	let prompt = '';
 
-	if (config.tasks) {
-		prompt += TASK_MODE_PREAMBLE + '\n\n';
-		prompt += `The following is the user's general prompt that applies to every iteration of the loop:\n\n`;
-	}
-
+	prompt += TASK_MODE_PREAMBLE + '\n\n';
+	prompt += `The following is the user's general prompt that applies to every iteration of the loop:\n\n`;
 	prompt += config.prompt;
-
-	if (config.tasks) {
-		prompt += buildTaskInstructions(config.tasks, !!config.reviewAgent);
-	} else {
-		prompt += buildCompletionInstruction();
-	}
+	prompt += '\n\nThis is the end of the user prompt.\n';
+	prompt += buildTaskInstructions(config.tasks, !!config.reviewAgent);
 
 	return prompt;
 }

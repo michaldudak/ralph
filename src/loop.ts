@@ -79,9 +79,9 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 
 		await session.saveIteration(iteration, { output: result.output, status: 'OK' });
 
-		// In tasks mode, check task-done first — if the agent marked a task
-		// complete, continue to the next iteration even if it also output all-done
-		if (config.tasks && result.output.includes(TASK_DONE)) {
+		// Check task-done first — if the agent marked a task complete,
+		// continue to the next iteration even if it also output all-done
+		if (result.output.includes(TASK_DONE)) {
 			log.ok(`Task completed at iteration ${iteration} — moving to next task`);
 			console.log();
 			await sleep(2_000);

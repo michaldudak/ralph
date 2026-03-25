@@ -52,6 +52,7 @@ const argv = await yargs(hideBin(process.argv))
 	})
 	.option('tasks', {
 		type: 'string',
+		demandOption: true,
 		describe: 'File containing a task list for the agent to work through',
 	})
 	.option('dry-run', {
@@ -72,10 +73,9 @@ const argv = await yargs(hideBin(process.argv))
 		default: false,
 		describe: 'Remove session data after a successful run',
 	})
-	.example('$0 "Migrate tests to Vitest."', 'Basic usage')
-	.example('$0 -a codex -r claude -n 30 "Build REST API."', 'Codex with Claude review')
-	.example('$0 --tasks todo.md "Work through the task list"', 'Task list mode')
-	.example('$0 -f tasks/auth.md -r codex', 'Prompt from file')
+	.example('$0 --tasks todo.md "Work through the task list"', 'Basic usage')
+	.example('$0 --tasks todo.md -a codex -r claude -n 30 "Build REST API."', 'Codex with Claude review')
+	.example('$0 --tasks todo.md -f prompt.md', 'Prompt from file')
 	.version('1.0.0')
 	.parse();
 
@@ -98,7 +98,7 @@ const config: Config = {
 	prompt,
 	reviewAgent: (argv.review as AgentName) ?? null,
 	reviewPrompt,
-	tasks: argv.tasks ? resolve(argv.tasks) : null,
+	tasks: resolve(argv.tasks),
 	dryRun: argv.dryRun,
 	verbose: argv.verbose,
 	clean: argv.clean,
@@ -161,7 +161,7 @@ ${log.bold('─── Dry Run ────────────────�
   Max iterations:  ${config.maxIterations}
   Timeout:         ${config.timeoutMinutes}min per iteration
   Review agent:    ${config.reviewAgent ?? log.dim('none')}
-  Tasks file:      ${config.tasks ?? log.dim('none')}
+  Tasks file:      ${config.tasks}
   Log dir:         ${session.dir}
 
   ${log.bold('Prompt:')}

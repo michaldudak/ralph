@@ -8,7 +8,7 @@ export interface Config {
 	prompt: string;
 	reviewAgent: AgentName | null;
 	reviewPrompt: string | null;
-	tasks: string | null;
+	tasks: string;
 	dryRun: boolean;
 	verbose: boolean;
 	clean: boolean;

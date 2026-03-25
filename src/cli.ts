@@ -6,7 +6,7 @@ import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import { log } from './log.ts';
 import { validateConfig } from './validate.ts';
-import { runLoop } from './loop.ts';
+import { buildPrompt, runLoop } from './loop.ts';
 import { runReview } from './review.ts';
 import { createSession } from './session.ts';
 import type { AgentName } from './agent.ts';
@@ -35,12 +35,6 @@ const argv = await yargs(hideBin(process.argv))
 		default: 10,
 		describe: 'Per-iteration timeout in minutes',
 	})
-	.option('promise', {
-		alias: 'p',
-		type: 'string',
-		default: '<promise>DONE</promise>',
-		describe: 'Completion promise string',
-	})
 	.option('file', {
 		alias: 'f',
 		type: 'string',
@@ -54,6 +48,10 @@ const argv = await yargs(hideBin(process.argv))
 	.option('review-prompt', {
 		type: 'string',
 		describe: 'Custom review prompt file',
+	})
+	.option('tasks', {
+		type: 'string',
+		describe: 'File containing a task list for the agent to work through',
 	})
 	.option('dry-run', {
 		alias: 'd',
@@ -73,11 +71,9 @@ const argv = await yargs(hideBin(process.argv))
 		default: false,
 		describe: 'Remove session data after a successful run',
 	})
-	.example(
-		'$0 "Migrate tests to Vitest. Output <promise>DONE</promise> when complete."',
-		'Basic usage'
-	)
+	.example('$0 "Migrate tests to Vitest."', 'Basic usage')
 	.example('$0 -a codex -r claude -n 30 "Build REST API."', 'Codex with Claude review')
+	.example('$0 --tasks todo.md "Work through the task list"', 'Task list mode')
 	.example('$0 -f tasks/auth.md -r codex', 'Prompt from file')
 	.version('1.0.0')
 	.parse();
@@ -98,10 +94,10 @@ const config: Config = {
 	agent: argv.agent as AgentName,
 	maxIterations: argv.maxIterations,
 	timeoutMinutes: argv.timeout,
-	promise: argv.promise,
 	prompt,
 	reviewAgent: (argv.review as AgentName) ?? null,
 	reviewPrompt,
+	tasks: argv.tasks ? resolve(argv.tasks) : null,
 	dryRun: argv.dryRun,
 	verbose: argv.verbose,
 	clean: argv.clean,
@@ -129,6 +125,14 @@ log.info(`Session: ${log.cyan(session.id)}`);
 log.info(`Logs:    ${log.dim(session.dir)}`);
 console.log();
 
+if (config.verbose) {
+	const fullPrompt = buildPrompt(config);
+	console.log(log.bold('─── Full Prompt ────────────────────────────────────────'));
+	console.log(fullPrompt);
+	console.log(log.bold('────────────────────────────────────────────────────────'));
+	console.log();
+}
+
 const result = await runLoop(config, session);
 
 if (result.completed && config.reviewAgent) {
@@ -155,12 +159,12 @@ ${log.bold('─── Dry Run ────────────────�
   Agent:           ${log.cyan(config.agent)}
   Max iterations:  ${config.maxIterations}
   Timeout:         ${config.timeoutMinutes}min per iteration
-  Promise:         ${log.dim(config.promise)}
   Review agent:    ${config.reviewAgent ?? log.dim('none')}
+  Tasks file:      ${config.tasks ?? log.dim('none')}
   Log dir:         ${session.dir}
 
   ${log.bold('Prompt:')}
-${config.prompt
+${buildPrompt(config)
 	.split('\n')
 	.map((l) => `    ${l}`)
 	.join('\n')}

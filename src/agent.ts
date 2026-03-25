@@ -21,10 +21,10 @@ function buildCommand(agent: AgentName, prompt: string): { cmd: string; args: st
 		case 'claude':
 			return {
 				cmd: 'claude',
-				args: ['-p', prompt, '--output-format', 'text'],
+				args: ['-p', prompt, '--output-format', 'text', '--dangerously-skip-permissions'],
 			};
 		case 'codex':
-			return { cmd: 'codex', args: ['-q', prompt, '--full-auto'] };
+			return { cmd: 'codex', args: ['exec', '--full-auto', '--skip-git-repo-check', prompt] };
 		default:
 			throw new Error(`Unknown agent: ${agent}`);
 	}

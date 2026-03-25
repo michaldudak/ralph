@@ -5,10 +5,10 @@ export interface Config {
 	agent: AgentName;
 	maxIterations: number;
 	timeoutMinutes: number;
-	promise: string;
 	prompt: string;
 	reviewAgent: AgentName | null;
 	reviewPrompt: string | null;
+	tasks: string | null;
 	dryRun: boolean;
 	verbose: boolean;
 	clean: boolean;

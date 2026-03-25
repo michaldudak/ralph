@@ -38,7 +38,6 @@ export async function createSession(config: Config): Promise<Session> {
 		review_agent: config.reviewAgent,
 		max_iterations: config.maxIterations,
 		timeout_minutes: config.timeoutMinutes,
-		promise: config.promise,
 		started_at: new Date().toISOString(),
 		cwd: process.cwd(),
 	};

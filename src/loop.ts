@@ -19,10 +19,17 @@ const RATE_LIMIT_PATTERNS = [
 	/overloaded/i,
 ];
 
+/** Builds the full prompt by appending the completion instruction if the user hasn't included it. */
+function buildPrompt(config: Config): string {
+	if (config.prompt.includes(config.promise)) return config.prompt;
+	return `${config.prompt}\n\nWhen you have fully completed the task, output exactly ${config.promise} as the last thing in your response.`;
+}
+
 /** Runs the agent in a loop until it emits the completion promise, hits max iterations, or errors out. Handles timeouts and rate-limit backoff between iterations. */
 export async function runLoop(config: Config, session: Session): Promise<LoopResult> {
 	const start = Date.now();
 	const timeoutMs = config.timeoutMinutes * 60_000;
+	const prompt = buildPrompt(config);
 
 	console.log(
 		`${log.bold(log.cyan('🔁 ralph'))} — starting autonomous loop\n` +
@@ -43,7 +50,7 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 
 		const result = await runAgent({
 			agent: config.agent,
-			prompt: config.prompt,
+			prompt,
 			timeoutMs,
 			verbose: config.verbose,
 		});

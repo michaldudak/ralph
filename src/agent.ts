@@ -19,7 +19,10 @@ export interface AgentResult {
 function buildCommand(agent: AgentName, prompt: string): { cmd: string; args: string[] } {
 	switch (agent) {
 		case 'claude':
-			return { cmd: 'claude', args: ['-p', prompt, '--output-format', 'text'] };
+			return {
+				cmd: 'claude',
+				args: ['-p', prompt, '--output-format', 'text'],
+			};
 		case 'codex':
 			return { cmd: 'codex', args: ['-q', prompt, '--full-auto'] };
 		default:

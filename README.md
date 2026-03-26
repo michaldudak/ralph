@@ -2,7 +2,7 @@
 
 Autonomous AI development loop for Claude Code & OpenAI Codex.
 
-Repeatedly feeds a prompt to an AI coding agent, working through a task list one item at a time until every task is checked off or the iteration limit is reached. Optionally runs a code review pass with a different agent afterward.
+Repeatedly feeds a prompt to an AI coding agent, working through a task list one item at a time until every task is checked off or the iteration limit is reached. Optionally runs a dev → review → fix feedback loop after each task using a separate review agent.
 
 > **⚠️ Warning:** Ralph runs agents with all permission checks disabled (`--permission-mode bypassPermissions` for Claude, `--full-auto` for Codex). Agents can read, write, and delete files, execute arbitrary commands, and make network requests without confirmation. Use at your own risk and avoid running in directories containing sensitive data.
 
@@ -39,6 +39,9 @@ ralph todo.md -a codex -r claude -n 30
 # Specify a model variant
 ralph todo.md -m haiku
 
+# Use a different model for the reviewer
+ralph todo.md -r claude --review-model haiku
+
 # Custom task selection strategy
 ralph todo.md -s "pick the most impactful task first"
 
@@ -64,8 +67,10 @@ ralph todo.md -c
 | `-t, --timeout`        | `10`     | Per-iteration timeout in minutes                               |
 | `-s, --select`         | —        | Strategy for picking the next task (default: first unchecked)  |
 | `-f, --file`           | —        | Read prompt from a file instead of `-p`                        |
-| `-r, --review`         | —        | Run a review pass after completion (`claude` or `codex`)       |
+| `-r, --review`         | —        | Run a review-fix cycle after each task (`claude` or `codex`)   |
+| `--review-model`       | —        | Model variant for the review agent                             |
 | `--review-prompt`      | —        | Custom review prompt file                                      |
+| `--max-review-cycles`  | `3`      | Max review-fix cycles per task                                 |
 | `-v, --verbose`        | off      | Show full agent output and assembled prompt                    |
 | `-d, --dry-run`        | off      | Print config and full prompt without running                   |
 | `-c, --clean`          | off      | Remove session data after a successful run                     |
@@ -76,7 +81,7 @@ ralph todo.md -c
 flowchart TD
     START@{shape: sm-circ}
     START --> SELECT[Spawn a new agent to read the task file & select the next task] --> FOUND{Actionable tasks found?}
-    FOUND -- no --> H{Review enabled?}
+    FOUND -- no --> END@{shape: dbl-circ, label: "Exit - completed"}
     FOUND -- yes --> A[Work on the selected task]
     A --> B{Timed out?}
     B -- yes --> C{Max iterations?}
@@ -87,18 +92,20 @@ flowchart TD
     C -- no --> SELECT
     C -- yes --> FAIL@{shape: dbl-circ, label: "Exit — max iterations reached"}
     D -- yes --> G{Task completed?}
-    G -- yes --> SELECT
     G -- no --> C
-    H -- no --> END@{shape: dbl-circ, label: "Exit - completed"}
-    H -- yes --> R[Spawn a review agent to review and fix issues]
-    R --> I{Review done?}
-    I -- yes --> END
-    I -- no --> J{Max review iterations?}
-    J -- no --> R
-    J -- yes --> END
+    G -- yes --> H{Review enabled?}
+    H -- no --> MARK[Resume dev agent to mark task complete] --> SELECT
+    H -- yes --> R[Spawn review agent — report findings]
+    R --> I{Review passed?}
+    I -- yes --> MARK
+    I -- no --> K{Max review cycles?}
+    K -- yes --> MARK
+    K -- no --> FIX[Resume dev agent to fix issues] --> R
 ```
 
 Each iteration spawns a **fresh agent process** with the same prompt but a **different codebase** — modified by previous iterations. The agent has no memory of prior runs but can see their effects. This creates a self-correcting loop where each iteration builds on (or fixes) the last.
+
+When review is enabled, the dev agent's session is preserved so it can be **resumed** with review findings. This gives the fix step full context of the original work without re-explaining everything.
 
 ## Task file format
 
@@ -111,7 +118,7 @@ The tasks file is a markdown checklist. Each line is a task:
 - [x] Set up the project structure
 ```
 
-The agent picks the first unchecked task (or uses the `--select` strategy), works on it, marks it as complete, and signals that the task is done. The next iteration picks up the next unchecked task automatically.
+The agent picks the first unchecked task (or uses the `--select` strategy), works on it, and signals that the task is done. When review is enabled, the dev agent does **not** mark the task as complete — instead, a review-fix cycle runs, and the dev agent marks the task complete only after the review passes (or max review cycles are exhausted).
 
 The prompt is optional — if omitted, the agent relies entirely on the task descriptions. If provided, it's treated as a general instruction that applies to every iteration.
 
@@ -126,24 +133,29 @@ ralph/
     ├── cli.ts        # Entry point, arg parsing, output formatting
     ├── log.ts        # Colored logging utilities
     ├── validate.ts   # Config & CLI availability checks
-    ├── agent.ts      # Spawns claude / codex as child processes
+    ├── agent.ts      # Spawns claude / codex as child processes, session resumption
     ├── session.ts    # Session directory, iteration logging, metadata
-    ├── prompts.ts    # Prompt assembly and completion signal tokens
-    ├── loop.ts       # Main iteration loop with completion detection
-    └── review.ts     # Post-completion code review phase
+    ├── prompts.ts    # Prompt assembly, review/fix prompts, signal tokens
+    └── loop.ts       # Main iteration loop with review-fix cycle
 ```
 
 ## Review phase
 
-When `-r <agent>` is set, a second agent runs a code review after the main loop completes. The default review prompt checks for correctness, security, testing, simplicity, and documentation. Findings are categorized as CRITICAL / MAJOR / MINOR / SUGGESTION.
+When `-r <agent>` is set, a review-fix feedback loop runs after each task:
 
-The reviewer fixes issues directly and commits them. Supply your own review criteria with `--review-prompt`:
+1. **Dev agent** completes the task, outputs a summary of changes (does not mark the task done)
+2. **Review agent** receives the task context and summary, reviews the code, reports findings
+3. If issues found: **dev agent is resumed** with the findings and fixes them
+4. Steps 2–3 repeat until the review passes or `--max-review-cycles` is reached
+5. **Dev agent is resumed** one final time to mark the task as complete
+
+The default review prompt checks for correctness, security, testing, simplicity, and documentation. Findings are categorized as CRITICAL / MAJOR / MINOR / SUGGESTION. The reviewer only reports — it does not modify code.
+
+Supply your own review criteria with `--review-prompt`:
 
 ```bash
 ralph todo.md -r codex --review-prompt review-criteria.md
 ```
-
-When reviews are enabled, the task completion criteria is stricter — a task is only considered done after the review passes.
 
 ## Logging
 
@@ -151,14 +163,15 @@ All session data is saved under `.ralph/sessions/<session_id>/`:
 
 ```
 .ralph/sessions/20260325_143022/
-├── meta.json           # session config
-├── prompt.md           # the prompt used
-├── iter_1.txt          # output from iteration 1
-├── iter_1.status       # OK | TIMEOUT | ERROR:N
+├── meta.json             # session config
+├── prompt.md             # the prompt used
+├── iter_1.txt            # output from iteration 1
+├── iter_1.status         # OK | TIMEOUT | ERROR:N
 ├── iter_2.txt
 ├── ...
-├── review_1.txt        # review iteration output
-└── summary.json        # final status, iterations, elapsed time
+├── review_1_1.txt        # review output (iteration 1, cycle 1)
+├── review_1_2.txt        # review output (iteration 1, cycle 2)
+└── summary.json          # final status, iterations, elapsed time
 ```
 
 Use `--clean` to remove session data automatically after a successful run.

@@ -6,7 +6,7 @@ export interface Session {
 	id: string;
 	dir: string;
 	saveIteration(iteration: number, data: { output: string; status: string }): Promise<void>;
-	saveReview(iteration: number, output: string): Promise<void>;
+	saveReview(iteration: number, cycle: number, output: string): Promise<void>;
 	save(data: { status?: string; iterations?: number; elapsedMs?: number }): Promise<void>;
 	cleanup(): Promise<void>;
 }
@@ -54,8 +54,8 @@ export async function createSession(config: Config): Promise<Session> {
 			await writeFile(join(dir, `iter_${iteration}.status`), status);
 		},
 
-		async saveReview(iteration: number, output: string) {
-			await writeFile(join(dir, `review_${iteration}.txt`), output);
+		async saveReview(iteration: number, cycle: number, output: string) {
+			await writeFile(join(dir, `review_${iteration}_${cycle}.txt`), output);
 		},
 
 		async save({

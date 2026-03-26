@@ -8,7 +8,6 @@ import { log } from './log.ts';
 import { validateConfig } from './validate.ts';
 import { runLoop } from './loop.ts';
 import { buildPrompt } from './prompts.ts';
-import { runReview } from './review.ts';
 import { createSession } from './session.ts';
 import type { AgentName } from './agent.ts';
 import type { Config } from './validate.ts';
@@ -61,11 +60,20 @@ const argv = await yargs(hideBin(process.argv))
 	.option('review', {
 		alias: 'r',
 		type: 'string',
-		describe: 'Run code review after loop (claude or codex)',
+		describe: 'Run a review-fix cycle after each task (claude or codex)',
+	})
+	.option('review-model', {
+		type: 'string',
+		describe: 'Model variant for the review agent (e.g. haiku, gpt-4.1-mini)',
 	})
 	.option('review-prompt', {
 		type: 'string',
 		describe: 'Custom review prompt file',
+	})
+	.option('max-review-cycles', {
+		type: 'number',
+		default: 3,
+		describe: 'Max review-fix cycles per task',
 	})
 	.option('select', {
 		alias: 's',
@@ -118,7 +126,9 @@ const config: Config = {
 	timeoutMinutes: argv.timeout,
 	prompt,
 	reviewAgent: (argv.review as AgentName) ?? null,
+	reviewModel: argv.reviewModel ?? null,
 	reviewPrompt,
+	maxReviewCycles: argv.maxReviewCycles,
 	tasks: resolve(argv.tasks as string),
 	select: argv.select ?? null,
 	dryRun: argv.dryRun,
@@ -158,10 +168,6 @@ if (config.verbose) {
 
 const result = await runLoop(config, session);
 
-if (result.completed && config.reviewAgent) {
-	await runReview(config, session);
-}
-
 printSummary(config, result, session);
 
 if (config.clean && result.completed) {
@@ -182,7 +188,8 @@ ${log.bold('─── Dry Run ────────────────�
   Agent:           ${log.cyan(config.agent)}${config.model ? ` (${config.model})` : ''}
   Max iterations:  ${config.maxIterations}
   Timeout:         ${config.timeoutMinutes}min per iteration
-  Review agent:    ${config.reviewAgent ?? log.dim('none')}
+  Review agent:    ${config.reviewAgent ? `${config.reviewAgent}${config.reviewModel ? ` (${config.reviewModel})` : ''}` : log.dim('none')}
+  Review cycles:   ${config.reviewAgent ? config.maxReviewCycles : log.dim('n/a')}
   Tasks file:      ${config.tasks}
   Log dir:         ${session.dir}
 
@@ -212,7 +219,7 @@ ${log.bold('─── Summary ────────────────�
   Agent:       ${config.agent}${config.model ? ` (${config.model})` : ''}
   Iterations:  ${result.iteration} / ${config.maxIterations}
   Elapsed:     ${elapsed}s
-  Session:     ${session.id}${config.reviewAgent ? `\n  Review:      ${config.reviewAgent}` : ''}
+  Session:     ${session.id}${config.reviewAgent ? `\n  Review:      ${config.reviewAgent}${config.reviewModel ? ` (${config.reviewModel})` : ''}` : ''}
 ${log.bold('────────────────────────────────────────────────────────')}
 `);
 }

@@ -8,7 +8,9 @@ export interface Config {
 	timeoutMinutes: number;
 	prompt: string;
 	reviewAgent: AgentName | null;
+	reviewModel: string | null;
 	reviewPrompt: string | null;
+	maxReviewCycles: number;
 	tasks: string;
 	select: string | null;
 	dryRun: boolean;
@@ -41,6 +43,10 @@ export function validateConfig(config: Config): void {
 
 	if (!Number.isFinite(config.timeoutMinutes) || config.timeoutMinutes < 1) {
 		throw new Error('--timeout must be a positive integer.');
+	}
+
+	if (!Number.isFinite(config.maxReviewCycles) || config.maxReviewCycles < 1) {
+		throw new Error('--max-review-cycles must be a positive integer.');
 	}
 
 	checkCliAvailable(config.agent);

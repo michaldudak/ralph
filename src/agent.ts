@@ -8,36 +8,94 @@ export interface AgentOptions {
 	prompt: string;
 	timeoutMs: number;
 	verbose: boolean;
+	/** Pre-assigned session ID for the agent (Claude: --session-id). */
+	sessionId?: string;
+	/** Session ID to resume (Claude: --resume, Codex: exec resume). */
+	resume?: string;
 }
 
 export interface AgentResult {
 	output: string;
 	exitCode: number;
 	timedOut: boolean;
+	/** Session ID captured from agent output, for later resumption. */
+	sessionId?: string;
 }
 
-/** Maps an agent name, optional model, and prompt to its CLI command and argument list. */
+/** Parses Claude's JSON output to extract the text result and session ID. */
+function parseClaudeOutput(raw: string): { text: string; sessionId?: string } {
+	try {
+		const data = JSON.parse(raw);
+		return { text: data.result ?? raw, sessionId: data.session_id };
+	} catch {
+		return { text: raw };
+	}
+}
+
+/** Parses Codex's JSONL output to extract concatenated text and thread ID. */
+function parseCodexOutput(raw: string): { text: string; sessionId?: string } {
+	let sessionId: string | undefined;
+	const textParts: string[] = [];
+
+	for (const line of raw.split('\n')) {
+		if (!line.trim()) continue;
+		try {
+			const event = JSON.parse(line);
+			if (event.type === 'thread.started' && event.thread_id) {
+				sessionId = event.thread_id;
+			}
+			if (event.type === 'item.completed' && event.item?.text) {
+				textParts.push(event.item.text);
+			}
+		} catch {
+			// Non-JSON line — include as-is
+			textParts.push(line);
+		}
+	}
+
+	return { text: textParts.join('\n'), sessionId };
+}
+
+/** Maps agent options to the CLI command and argument list. */
 function buildCommand(
 	agent: AgentName,
 	prompt: string,
-	model?: string | null
+	opts: { model?: string | null; sessionId?: string; resume?: string }
 ): { cmd: string; args: string[] } {
 	switch (agent) {
 		case 'claude': {
-			const args = [
-				'-p',
-				prompt,
-				'--output-format',
-				'text',
-				'--permission-mode',
-				'bypassPermissions',
-			];
-			if (model) args.push('--model', model);
+			const args: string[] = [];
+
+			if (opts.resume) {
+				args.push('--resume', opts.resume);
+			}
+
+			args.push('-p', prompt, '--output-format', 'json', '--permission-mode', 'bypassPermissions');
+
+			if (opts.sessionId && !opts.resume) {
+				args.push('--session-id', opts.sessionId);
+			}
+			if (opts.model) args.push('--model', opts.model);
+
 			return { cmd: 'claude', args };
 		}
 		case 'codex': {
-			const args = ['exec', '--full-auto', '--skip-git-repo-check'];
-			if (model) args.push('--model', model);
+			if (opts.resume) {
+				const args = [
+					'exec',
+					'resume',
+					opts.resume,
+					prompt,
+					'--full-auto',
+					'--skip-git-repo-check',
+					'--json',
+				];
+				if (opts.model) args.push('--model', opts.model);
+				return { cmd: 'codex', args };
+			}
+
+			const args = ['exec', '--full-auto', '--skip-git-repo-check', '--json'];
+			if (opts.model) args.push('--model', opts.model);
 			args.push(prompt);
 			return { cmd: 'codex', args };
 		}
@@ -53,9 +111,11 @@ export function runAgent({
 	prompt,
 	timeoutMs,
 	verbose,
+	sessionId,
+	resume,
 }: AgentOptions): Promise<AgentResult> {
 	return new Promise((resolve) => {
-		const { cmd, args } = buildCommand(agent, prompt, model);
+		const { cmd, args } = buildCommand(agent, prompt, { model, sessionId, resume });
 
 		const child = spawn(cmd, args, {
 			stdio: ['ignore', 'pipe', 'pipe'],
@@ -85,11 +145,15 @@ export function runAgent({
 
 		child.on('close', (code: number | null) => {
 			clearTimeout(timer);
-			const output = Buffer.concat(chunks).toString('utf-8');
+			const raw = Buffer.concat(chunks).toString('utf-8');
+
+			const parsed = agent === 'claude' ? parseClaudeOutput(raw) : parseCodexOutput(raw);
+
 			resolve({
-				output,
+				output: parsed.text,
 				exitCode: code ?? 1,
 				timedOut: killed,
+				sessionId: parsed.sessionId,
 			});
 		});
 

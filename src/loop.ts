@@ -1,7 +1,17 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { log } from './log.ts';
 import { runAgent } from './agent.ts';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { ALL_DONE, buildPrompt, TASK_DONE } from './prompts.ts';
+import {
+	ALL_DONE,
+	REVIEW_DONE,
+	TASK_DONE_CLOSE,
+	TASK_DONE_OPEN,
+	buildCompletionPrompt,
+	buildFixPrompt,
+	buildPrompt,
+	buildReviewPrompt,
+} from './prompts.ts';
 import type { Config } from './validate.ts';
 import type { Session } from './session.ts';
 
@@ -20,11 +30,128 @@ const RATE_LIMIT_PATTERNS = [
 	/overloaded/i,
 ];
 
-/** Runs the agent in a loop until it emits the completion promise, hits max iterations, or errors out. Handles timeouts and rate-limit backoff between iterations. */
+/** Parses the structured task-done signal to extract the task text and summary. */
+function parseTaskSignal(output: string): { task: string; summary: string } | null {
+	const pattern = new RegExp(
+		`${escapeRegex(TASK_DONE_OPEN)}\\s*<task>([\\s\\S]*?)</task>\\s*<summary>([\\s\\S]*?)</summary>\\s*${escapeRegex(TASK_DONE_CLOSE)}`
+	);
+	const match = output.match(pattern);
+	if (!match) return null;
+	return { task: match[1].trim(), summary: match[2].trim() };
+}
+
+function escapeRegex(str: string): string {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Runs a review-fix cycle: reviewer reports findings, dev fixes, repeat until review passes or max cycles. */
+async function runReviewCycle(
+	config: Config,
+	session: Session,
+	devSessionId: string,
+	taskText: string,
+	initialSummary: string,
+	iteration: number
+): Promise<void> {
+	const timeoutMs = config.timeoutMinutes * 60_000;
+	let summary = initialSummary;
+
+	for (let cycle = 1; cycle <= config.maxReviewCycles; cycle++) {
+		// Run review agent
+		log.info(`Review cycle ${log.cyan(String(cycle))} / ${config.maxReviewCycles}`);
+
+		const reviewResult = await runAgent({
+			agent: config.reviewAgent!,
+			model: config.reviewModel,
+			prompt: buildReviewPrompt({
+				taskText,
+				summary,
+				tasksPath: config.tasks,
+				customPrompt: config.reviewPrompt,
+			}),
+			timeoutMs,
+			verbose: config.verbose,
+		});
+
+		await session.saveReview(iteration, cycle, reviewResult.output);
+
+		if (reviewResult.timedOut) {
+			log.warn('Review timed out');
+			continue;
+		}
+
+		if (reviewResult.exitCode !== 0) {
+			log.warn(`Review agent exited with code ${reviewResult.exitCode}`);
+			continue;
+		}
+
+		// Review passed — tell dev to mark task complete
+		if (reviewResult.output.includes(REVIEW_DONE)) {
+			log.ok('Code review passed');
+			await resumeDevForCompletion(config, devSessionId, timeoutMs);
+			return;
+		}
+
+		// Review found issues — resume dev to fix them
+		log.info('Review found issues — resuming dev agent for fixes...');
+
+		const fixResult = await runAgent({
+			agent: config.agent,
+			model: config.model,
+			prompt: buildFixPrompt(reviewResult.output),
+			timeoutMs,
+			verbose: config.verbose,
+			resume: devSessionId,
+		});
+
+		if (fixResult.timedOut) {
+			log.warn('Fix iteration timed out');
+			continue;
+		}
+
+		if (fixResult.exitCode !== 0) {
+			log.warn(`Dev agent exited with code ${fixResult.exitCode} during fix`);
+			continue;
+		}
+
+		// Parse updated summary from the fix output
+		const fixSignal = parseTaskSignal(fixResult.output);
+		if (fixSignal) {
+			summary = fixSignal.summary;
+		} else {
+			log.warn('Could not parse fix summary — continuing with previous summary');
+		}
+
+		await sleep(2_000);
+	}
+
+	// Max review cycles exhausted — mark task done anyway
+	log.warn(`Review did not converge in ${config.maxReviewCycles} cycles — marking task complete`);
+	await resumeDevForCompletion(config, devSessionId, timeoutMs);
+}
+
+/** Resumes the dev agent to mark the current task as complete. */
+async function resumeDevForCompletion(
+	config: Config,
+	devSessionId: string,
+	timeoutMs: number
+): Promise<void> {
+	await runAgent({
+		agent: config.agent,
+		model: config.model,
+		prompt: buildCompletionPrompt(),
+		timeoutMs,
+		verbose: config.verbose,
+		resume: devSessionId,
+	});
+}
+
+/** Runs the agent in a loop until it emits the completion signal, hits max iterations, or errors out. */
 export async function runLoop(config: Config, session: Session): Promise<LoopResult> {
 	const start = Date.now();
 	const timeoutMs = config.timeoutMinutes * 60_000;
 	const prompt = buildPrompt(config);
+	const hasReview = !!config.reviewAgent;
 
 	console.log(
 		`${log.bold(log.cyan('🔁 ralph'))} — starting autonomous loop\n` +
@@ -43,12 +170,15 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 			)
 		);
 
+		const devSessionId = randomUUID();
+
 		const result = await runAgent({
 			agent: config.agent,
 			model: config.model,
 			prompt,
 			timeoutMs,
 			verbose: config.verbose,
+			sessionId: devSessionId,
 		});
 
 		// Handle timeout
@@ -77,7 +207,7 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 
 		await session.saveIteration(iteration, { output: result.output, status: 'OK' });
 
-		const hasTaskDone = result.output.includes(TASK_DONE);
+		const hasTaskDone = result.output.includes(TASK_DONE_OPEN);
 		const hasAllDone = result.output.includes(ALL_DONE);
 
 		// All done — no more pending tasks
@@ -87,9 +217,30 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 			return { completed: true, status: 'completed', iteration, elapsedMs };
 		}
 
-		// Single task finished, more remain
+		// Task finished — run review-fix cycle if enabled
 		if (hasTaskDone) {
-			log.ok(`Task completed at iteration ${iteration} — moving to next task`);
+			log.ok(`Task completed at iteration ${iteration}`);
+
+			if (hasReview) {
+				const signal = parseTaskSignal(result.output);
+				if (signal) {
+					const effectiveSessionId = result.sessionId ?? devSessionId;
+					console.log();
+					log.info(`${log.bold(`Starting review cycle with ${config.reviewAgent}...`)}`);
+					await runReviewCycle(
+						config,
+						session,
+						effectiveSessionId,
+						signal.task,
+						signal.summary,
+						iteration
+					);
+				} else {
+					log.warn('Could not parse task signal — skipping review');
+				}
+			}
+
+			log.info('Moving to next task');
 			console.log();
 			await sleep(2_000);
 			continue;

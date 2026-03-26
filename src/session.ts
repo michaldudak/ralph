@@ -73,7 +73,10 @@ export async function createSession(config: Config): Promise<Session> {
 				elapsed_ms: elapsedMs,
 				completed_at: new Date().toISOString(),
 			};
-			await writeFile(join(dir, 'summary.json'), JSON.stringify(summary, null, 2)).catch(() => {});
+			await writeFile(join(dir, 'summary.json'), JSON.stringify(summary, null, 2)).catch((e) => {
+				const msg = e instanceof Error ? e.message : String(e);
+				console.error(`Warning: failed to save session summary: ${msg}`);
+			});
 		},
 
 		async cleanup() {

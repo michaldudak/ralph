@@ -52,7 +52,7 @@ export function validateConfig(config: Config): void {
 function checkCliAvailable(agent: AgentName): void {
 	const def = getAgent(agent);
 	try {
-		execFileSync('which', [def.name], { stdio: 'ignore' });
+		execFileSync('which', [def.name], { stdio: 'ignore', timeout: 5_000 });
 	} catch {
 		throw new Error(`'${def.name}' CLI not found in PATH.\nInstall it with: ${def.installHint}`);
 	}

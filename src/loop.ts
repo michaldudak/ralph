@@ -30,18 +30,19 @@ const RATE_LIMIT_PATTERNS = [
 	/overloaded/i,
 ];
 
-/** Parses the structured task-done signal to extract the task text and summary. */
-function parseTaskSignal(output: string): { task: string; summary: string } | null {
-	const pattern = new RegExp(
-		`${escapeRegex(TASK_DONE_OPEN)}\\s*<task>([\\s\\S]*?)</task>\\s*<summary>([\\s\\S]*?)</summary>\\s*${escapeRegex(TASK_DONE_CLOSE)}`
-	);
-	const match = output.match(pattern);
-	if (!match) return null;
-	return { task: match[1].trim(), summary: match[2].trim() };
-}
-
 function escapeRegex(str: string): string {
 	return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const TASK_SIGNAL_PATTERN = new RegExp(
+	`${escapeRegex(TASK_DONE_OPEN)}\\s*<task>([\\s\\S]*?)</task>\\s*<summary>([\\s\\S]*?)</summary>\\s*${escapeRegex(TASK_DONE_CLOSE)}`
+);
+
+/** Parses the structured task-done signal to extract the task text and summary. */
+function parseTaskSignal(output: string): { task: string; summary: string } | null {
+	const match = output.match(TASK_SIGNAL_PATTERN);
+	if (!match) return null;
+	return { task: match[1].trim(), summary: match[2].trim() };
 }
 
 /** Runs a review-fix cycle: reviewer reports findings, dev fixes, repeat until review passes or max cycles. */
@@ -106,11 +107,13 @@ async function runReviewCycle(
 
 		if (fixResult.timedOut) {
 			log.warn('Fix iteration timed out');
+			summary = '(fix attempt timed out — summary unavailable)';
 			continue;
 		}
 
 		if (fixResult.exitCode !== 0) {
 			log.warn(`Dev agent exited with code ${fixResult.exitCode} during fix`);
+			summary = `(fix attempt failed with exit code ${fixResult.exitCode} — summary unavailable)`;
 			continue;
 		}
 
@@ -136,7 +139,7 @@ async function resumeDevForCompletion(
 	devSessionId: string,
 	timeoutMs: number
 ): Promise<void> {
-	await runAgent({
+	const result = await runAgent({
 		agent: config.agent,
 		model: config.model,
 		prompt: buildCompletionPrompt(),
@@ -144,6 +147,12 @@ async function resumeDevForCompletion(
 		verbose: config.verbose,
 		resume: devSessionId,
 	});
+
+	if (result.timedOut) {
+		log.warn('Completion step timed out — task may not be marked done');
+	} else if (result.exitCode !== 0) {
+		log.warn(`Completion step exited with code ${result.exitCode} — task may not be marked done`);
+	}
 }
 
 /** Runs the agent in a loop until it emits the completion signal, hits max iterations, or errors out. */
@@ -188,6 +197,17 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 			continue;
 		}
 
+		// Check for rate limiting (regardless of exit code)
+		if (RATE_LIMIT_PATTERNS.some((re) => re.test(result.output))) {
+			log.warn('Rate limit detected — waiting 60s before retry...');
+			await session.saveIteration(iteration, {
+				output: result.output,
+				status: result.exitCode === 0 ? 'RATE_LIMITED' : `ERROR:${result.exitCode}`,
+			});
+			await sleep(60_000);
+			continue;
+		}
+
 		// Handle errors
 		if (result.exitCode !== 0) {
 			log.warn(`Agent exited with code ${result.exitCode}`);
@@ -195,13 +215,6 @@ export async function runLoop(config: Config, session: Session): Promise<LoopRes
 				output: result.output,
 				status: `ERROR:${result.exitCode}`,
 			});
-
-			// Check for rate limiting
-			if (RATE_LIMIT_PATTERNS.some((re) => re.test(result.output))) {
-				log.warn('Rate limit detected — waiting 60s before retry...');
-				await sleep(60_000);
-			}
-
 			continue;
 		}
 

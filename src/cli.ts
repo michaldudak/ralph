@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
@@ -98,6 +98,7 @@ const argv = await yargs(hideBin(process.argv))
 		default: false,
 		describe: 'Remove session data after a successful run',
 	})
+	.conflicts('file', 'prompt')
 	.example('$0 todo.md', 'Tasks only — prompt lives in the tasks file')
 	.example('$0 todo.md -p "Work through the task list"', 'Tasks with a general prompt')
 	.example('$0 todo.md -p "Build API" -s "most impactful first"', 'Custom task selection')
@@ -129,7 +130,7 @@ const config: Config = {
 	reviewModel: argv.reviewModel ?? null,
 	reviewPrompt,
 	maxReviewCycles: argv.maxReviewCycles,
-	tasks: resolve(argv.tasks as string),
+	tasks: relative(process.cwd(), resolve(argv.tasks as string)) || (argv.tasks as string),
 	select: argv.select ?? null,
 	dryRun: argv.dryRun,
 	verbose: argv.verbose,
@@ -138,20 +139,18 @@ const config: Config = {
 
 validateConfig(config);
 
-const session = await createSession(config);
-
 if (config.dryRun) {
-	printDryRun(config, session);
-	if (config.clean) await session.cleanup();
+	printDryRun(config);
 	process.exit(0);
 }
+
+const session = await createSession(config);
 
 // Handle Ctrl+C
 process.on('SIGINT', () => {
 	console.log();
 	log.warn('Interrupted by user');
-	session.save({ status: 'interrupted' });
-	process.exit(130);
+	session.save({ status: 'interrupted' }).finally(() => process.exit(130));
 });
 
 log.info(`Session: ${log.cyan(session.id)}`);
@@ -182,7 +181,7 @@ if (config.clean && result.completed) {
 }
 
 /** Prints the resolved configuration without executing the loop. */
-function printDryRun(config: Config, session: Session): void {
+function printDryRun(config: Config): void {
 	console.log(`
 ${log.bold('─── Dry Run ────────────────────────────────────────────')}
   Agent:           ${log.cyan(config.agent)}${config.model ? ` (${config.model})` : ''}
@@ -191,7 +190,6 @@ ${log.bold('─── Dry Run ────────────────�
   Review agent:    ${config.reviewAgent ? `${config.reviewAgent}${config.reviewModel ? ` (${config.reviewModel})` : ''}` : log.dim('none')}
   Review cycles:   ${config.reviewAgent ? config.maxReviewCycles : log.dim('n/a')}
   Tasks file:      ${config.tasks}
-  Log dir:         ${session.dir}
 
   ${log.bold('Prompt:')}
 ${buildPrompt(config)

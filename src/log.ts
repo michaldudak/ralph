@@ -1,4 +1,4 @@
-const supportsColor = process.stdout.isTTY !== false;
+const supportsColor = !process.env.NO_COLOR && process.stdout.isTTY !== false;
 
 /** Wraps text in an ANSI escape sequence, falling back to plain text when color is unsupported. */
 function wrap(code: string, text: unknown): string {

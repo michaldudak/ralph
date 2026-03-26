@@ -4,6 +4,8 @@ Autonomous AI development loop for Claude Code & OpenAI Codex.
 
 Repeatedly feeds a prompt to an AI coding agent, working through a task list one item at a time until every task is checked off or the iteration limit is reached. Optionally runs a code review pass with a different agent afterward.
 
+> **⚠️ Warning:** Ralph runs agents with all permission checks disabled (`--permission-mode bypassPermissions` for Claude, `--full-auto` for Codex). Agents can read, write, and delete files, execute arbitrary commands, and make network requests without confirmation. Use at your own risk and avoid running in directories containing sensitive data.
+
 ## Requirements
 
 - **Node.js ≥ 23.6.0** (uses native TypeScript type stripping)
@@ -26,43 +28,47 @@ This makes the `ralph` command available everywhere.
 
 ```bash
 # Tasks only — all context lives in the tasks file
-ralph --tasks todo.md
+ralph todo.md
 
 # Tasks with a general prompt that applies to every iteration
-ralph --tasks todo.md "Use Vitest for all tests"
+ralph todo.md -p "Use Vitest for all tests"
 
 # Use Codex as the main agent, Claude as reviewer
-ralph --tasks todo.md -a codex -r claude -n 30
+ralph todo.md -a codex -r claude -n 30
 
 # Specify a model variant
-ralph --tasks todo.md -m haiku
+ralph todo.md -m haiku
+
+# Custom task selection strategy
+ralph todo.md -s "pick the most impactful task first"
 
 # Load prompt from a file
-ralph --tasks todo.md -f prompt.md
+ralph todo.md -f prompt.md
 
 # Check your config before running
-ralph --tasks todo.md -d -a claude -n 50 -r codex
+ralph todo.md -d -a claude -n 50 -r codex
 
 # Clean up session data after a successful run
-ralph --tasks todo.md -c
+ralph todo.md -c
 ```
 
 ## Options
 
-| Flag                   | Default  | Description                                              |
-| ---------------------- | -------- | -------------------------------------------------------- |
-| `--tasks`              | —        | **(required)** File containing a task list (markdown checklist) |
-| `-a, --agent`          | `claude` | Main loop agent: `claude` or `codex`                     |
-| `-m, --model`          | —        | Model variant (e.g. `haiku`, `gpt-4.1-mini`)             |
-| `-n, --max-iterations` | `20`     | Safety cap on iterations                                 |
-| `-t, --timeout`        | `10`     | Per-iteration timeout in minutes                         |
-| `-p, --priority`       | —        | Strategy for picking the next task (default: first unchecked) |
-| `-f, --file`           | —        | Read prompt from a file                                  |
-| `-r, --review`         | —        | Run a review pass after completion (`claude` or `codex`) |
-| `--review-prompt`      | —        | Custom review prompt file                                |
-| `-v, --verbose`        | off      | Show full agent output and assembled prompt               |
-| `-d, --dry-run`        | off      | Print config and full prompt without running             |
-| `-c, --clean`          | off      | Remove session data after a successful run               |
+| Flag                   | Default  | Description                                                    |
+| ---------------------- | -------- | -------------------------------------------------------------- |
+| `<tasks>`              | —        | **(required, positional)** Task list file (markdown checklist) |
+| `-p, --prompt`         | —        | General prompt that applies to every iteration                 |
+| `-a, --agent`          | `claude` | Main loop agent: `claude` or `codex`                           |
+| `-m, --model`          | —        | Model variant (e.g. `haiku`, `gpt-4.1-mini`)                   |
+| `-n, --max-iterations` | `20`     | Safety cap on iterations                                       |
+| `-t, --timeout`        | `10`     | Per-iteration timeout in minutes                               |
+| `-s, --select`         | —        | Strategy for picking the next task (default: first unchecked)  |
+| `-f, --file`           | —        | Read prompt from a file instead of `-p`                        |
+| `-r, --review`         | —        | Run a review pass after completion (`claude` or `codex`)       |
+| `--review-prompt`      | —        | Custom review prompt file                                      |
+| `-v, --verbose`        | off      | Show full agent output and assembled prompt                    |
+| `-d, --dry-run`        | off      | Print config and full prompt without running                   |
+| `-c, --clean`          | off      | Remove session data after a successful run                     |
 
 ## How it works
 
@@ -108,7 +114,7 @@ The tasks file is a markdown checklist. Each line is a task:
 - [x] Set up the project structure
 ```
 
-The agent picks the first unchecked task (or uses the `--priority` strategy), works on it, marks it as complete, and signals that the task is done. The next iteration picks up the next unchecked task automatically.
+The agent picks the first unchecked task (or uses the `--select` strategy), works on it, marks it as complete, and signals that the task is done. The next iteration picks up the next unchecked task automatically.
 
 The prompt is optional — if omitted, the agent relies entirely on the task descriptions. If provided, it's treated as a general instruction that applies to every iteration.
 
@@ -137,7 +143,7 @@ When `-r <agent>` is set, a second agent runs a code review after the main loop 
 The reviewer fixes issues directly and commits them. Supply your own review criteria with `--review-prompt`:
 
 ```bash
-ralph --tasks todo.md -r codex --review-prompt review-criteria.md
+ralph todo.md -r codex --review-prompt review-criteria.md
 ```
 
 When reviews are enabled, the task completion criteria is stricter — a task is only considered done after the review passes.
@@ -166,10 +172,12 @@ The loop works best with clear, actionable tasks:
 
 ```markdown
 # ❌ Vague
+
 - [ ] Make the API better
 - [ ] Fix bugs
 
 # ✅ Specific
+
 - [ ] Add request body validation to POST /users using zod
 - [ ] Fix 500 error when email field is missing in PATCH /users/:id
 - [ ] Add rate limiting middleware (100 req/min per IP)

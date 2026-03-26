@@ -24,7 +24,14 @@ function buildCommand(
 ): { cmd: string; args: string[] } {
 	switch (agent) {
 		case 'claude': {
-			const args = ['-p', prompt, '--output-format', 'text', '--permission-mode', 'bypassPermissions'];
+			const args = [
+				'-p',
+				prompt,
+				'--output-format',
+				'text',
+				'--permission-mode',
+				'bypassPermissions',
+			];
 			if (model) args.push('--model', model);
 			return { cmd: 'claude', args };
 		}

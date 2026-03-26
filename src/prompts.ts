@@ -31,18 +31,18 @@ When the review is complete and all issues are addressed, output:
 ${REVIEW_DONE}
 `;
 
-/** Assembles task-list instructions including the task file path, priority strategy, completion criteria, and signal tokens. */
+/** Assembles task-list instructions including the task file path, selection strategy, completion criteria, and signal tokens. */
 function buildTaskInstructions(
 	tasksPath: string,
 	hasReviewAgent: boolean,
-	priority?: string | null
+	select?: string | null
 ): string {
 	const completionCriteria = hasReviewAgent
 		? 'A task can only be considered complete after the review passes. When it does, mark the task as completed.'
 		: 'When you consider a task finished, mark it as completed.';
 
-	const pickStrategy = priority
-		? `Pick the next task using this strategy: ${priority}.`
+	const pickStrategy = select
+		? `Pick the next task using this strategy: ${select}.`
 		: 'Pick the first unchecked task.';
 
 	return (
@@ -59,7 +59,7 @@ export function buildPrompt(config: {
 	prompt: string;
 	tasks: string;
 	reviewAgent?: string | null;
-	priority?: string | null;
+	select?: string | null;
 }): string {
 	let prompt = TASK_MODE_PREAMBLE + '\n\n';
 
@@ -70,7 +70,7 @@ export function buildPrompt(config: {
 		prompt += "\n\nThis is the end of the user's prompt.\n";
 	}
 
-	prompt += buildTaskInstructions(config.tasks, !!config.reviewAgent, config.priority);
+	prompt += buildTaskInstructions(config.tasks, !!config.reviewAgent, config.select);
 
 	return prompt;
 }

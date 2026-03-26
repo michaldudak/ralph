@@ -17,7 +17,19 @@ import type { Session } from './session.ts';
 
 const argv = await yargs(hideBin(process.argv))
 	.scriptName('ralph')
-	.usage('$0 [options] [prompt]')
+	.usage('$0 <tasks> [options]')
+	.command('$0 <tasks>', 'Run the autonomous task loop', (yargs) => {
+		yargs.positional('tasks', {
+			type: 'string',
+			describe: 'File containing a task list for the agent to work through',
+			demandOption: true,
+		});
+	})
+	.option('prompt', {
+		alias: 'p',
+		type: 'string',
+		describe: 'General prompt that applies to every iteration',
+	})
 	.option('agent', {
 		alias: 'a',
 		type: 'string',
@@ -44,7 +56,7 @@ const argv = await yargs(hideBin(process.argv))
 	.option('file', {
 		alias: 'f',
 		type: 'string',
-		describe: 'Read prompt from file instead of argument',
+		describe: 'Read prompt from file instead of -p argument',
 	})
 	.option('review', {
 		alias: 'r',
@@ -55,13 +67,8 @@ const argv = await yargs(hideBin(process.argv))
 		type: 'string',
 		describe: 'Custom review prompt file',
 	})
-	.option('tasks', {
-		type: 'string',
-		demandOption: true,
-		describe: 'File containing a task list for the agent to work through',
-	})
-	.option('priority', {
-		alias: 'p',
+	.option('select', {
+		alias: 's',
 		type: 'string',
 		describe: 'Strategy for picking the next task (default: first unchecked)',
 	})
@@ -83,15 +90,16 @@ const argv = await yargs(hideBin(process.argv))
 		default: false,
 		describe: 'Remove session data after a successful run',
 	})
-	.example('$0 --tasks todo.md', 'Tasks only — prompt lives in the tasks file')
-	.example('$0 --tasks todo.md "Work through the task list"', 'Tasks with a general prompt')
-	.example('$0 --tasks todo.md -a codex -r claude -n 30 "Build REST API."', 'Codex with Claude review')
-	.example('$0 --tasks todo.md -f prompt.md', 'Prompt from file')
+	.example('$0 todo.md', 'Tasks only — prompt lives in the tasks file')
+	.example('$0 todo.md -p "Work through the task list"', 'Tasks with a general prompt')
+	.example('$0 todo.md -p "Build API" -s "most impactful first"', 'Custom task selection')
+	.example('$0 todo.md -a codex -r claude -n 30 -p "Build REST API."', 'Codex with Claude review')
+	.example('$0 todo.md -f prompt.md', 'Prompt from file')
 	.version('1.0.0')
 	.parse();
 
-// Resolve prompt — optional when tasks file is provided
-let prompt = (argv._ as string[]).join(' ');
+// Resolve prompt — from -p flag or --file
+let prompt = argv.prompt ?? '';
 if (argv.file) {
 	prompt = await readFile(resolve(argv.file), 'utf-8');
 }
@@ -111,8 +119,8 @@ const config: Config = {
 	prompt,
 	reviewAgent: (argv.review as AgentName) ?? null,
 	reviewPrompt,
-	tasks: resolve(argv.tasks),
-	priority: argv.priority ?? null,
+	tasks: resolve(argv.tasks as string),
+	select: argv.select ?? null,
 	dryRun: argv.dryRun,
 	verbose: argv.verbose,
 	clean: argv.clean,

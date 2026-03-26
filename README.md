@@ -72,33 +72,30 @@ ralph todo.md -c
 
 ## How it works
 
-```
-┌──────────────────────────────────────┐
-│ Parse task file, find next           │
-│ unchecked task                       │
-└──────────────┬───────────────────────┘
-               │
-               ▼
-       ┌───────────────┐
-       │  Agent works  │
-       │  on one task  │
-       └───────┬───────┘
-               │
-               ▼
-      ┌─────────────────┐  task done   ┌──────────────────┐
-      │ Completion       │             │ More unchecked    │
-      │ signal found?    ├────────────►│ tasks remain?     │
-      └───────┬──────────┘             └───┬──────────┬───┘
-           no │                        yes │       no │
-              │                            │          │
-              ▼                            ▼          ▼
-       ┌──────────────┐             next iter   ┌──────────┐
-       │ Max reached? │                         │ Review?  │
-       └──┬───────┬───┘                         └──┬────┬──┘
-       no │    yes│                            yes │ no │
-          │       │                                │    │
-          ▼       ▼                                ▼    ▼
-      next iter  done                        run review done
+```mermaid
+flowchart TD
+    START@{shape: sm-circ}
+    START --> SELECT[Spawn a new agent to read the task file & select the next task] --> FOUND{Actionable tasks found?}
+    FOUND -- no --> H{Review enabled?}
+    FOUND -- yes --> A[Work on the selected task]
+    A --> B{Timed out?}
+    B -- yes --> C{Max iterations?}
+    B -- no --> D{Exit code 0?}
+    D -- no --> E{Rate limited?}
+    E -- yes --> F@{ shape: delay, label: "Wait 60s" } --> C
+    E -- no --> C
+    C -- no --> SELECT
+    C -- yes --> FAIL@{shape: dbl-circ, label: "Exit — max iterations reached"}
+    D -- yes --> G{Task completed?}
+    G -- yes --> SELECT
+    G -- no --> C
+    H -- no --> END@{shape: dbl-circ, label: "Exit - completed"}
+    H -- yes --> R[Spawn a review agent to review and fix issues]
+    R --> I{Review done?}
+    I -- yes --> END
+    I -- no --> J{Max review iterations?}
+    J -- no --> R
+    J -- yes --> END
 ```
 
 Each iteration spawns a **fresh agent process** with the same prompt but a **different codebase** — modified by previous iterations. The agent has no memory of prior runs but can see their effects. This creates a self-correcting loop where each iteration builds on (or fixes) the last.

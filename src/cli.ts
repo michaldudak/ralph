@@ -9,7 +9,7 @@ import { validateConfig } from './validate.ts';
 import { runLoop } from './loop.ts';
 import { buildPrompt } from './prompts.ts';
 import { createSession } from './session.ts';
-import type { AgentName } from './agent.ts';
+import { AGENT_NAMES, type AgentName } from './agents/index.ts';
 import type { Config } from './validate.ts';
 import type { LoopResult } from './loop.ts';
 import type { Session } from './session.ts';
@@ -33,7 +33,7 @@ const argv = await yargs(hideBin(process.argv))
 		alias: 'a',
 		type: 'string',
 		default: 'claude',
-		describe: 'AI agent: claude or codex',
+		describe: `AI agent: one of ${AGENT_NAMES.join(', ')}`,
 	})
 	.option('model', {
 		alias: 'm',
@@ -60,7 +60,7 @@ const argv = await yargs(hideBin(process.argv))
 	.option('review', {
 		alias: 'r',
 		type: 'string',
-		describe: 'Run a review-fix cycle after each task (claude or codex)',
+		describe: `Model to do a review after each task (one of ${AGENT_NAMES.join(', ')}); if not set, no reviews will be done`,
 	})
 	.option('review-model', {
 		type: 'string',

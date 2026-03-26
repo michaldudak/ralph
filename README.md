@@ -133,7 +133,12 @@ ralph/
     ├── cli.ts        # Entry point, arg parsing, output formatting
     ├── log.ts        # Colored logging utilities
     ├── validate.ts   # Config & CLI availability checks
-    ├── agent.ts      # Spawns claude / codex as child processes, session resumption
+    ├── agent.ts      # Spawns agents as child processes, session resumption
+    ├── agents/       # Agent definitions (one file per agent)
+    │   ├── types.ts  # AgentDefinition interface
+    │   ├── index.ts  # Agent registry and AgentName type
+    │   ├── claude.ts # Claude Code CLI settings
+    │   └── codex.ts  # OpenAI Codex CLI settings
     ├── session.ts    # Session directory, iteration logging, metadata
     ├── prompts.ts    # Prompt assembly, review/fix prompts, signal tokens
     └── loop.ts       # Main iteration loop with review-fix cycle

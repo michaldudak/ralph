@@ -19,7 +19,12 @@ All source files live in `src/`:
 
 - `cli.ts` — Entry point, argument parsing with yargs, orchestration
 - `loop.ts` — Main iteration loop with review-fix cycle and completion detection
-- `agent.ts` — Child process spawning for Claude/Codex CLIs, session resumption
+- `agent.ts` — Child process spawning, session resumption (agent-agnostic)
+- `agents/` — Agent definitions (one file per agent)
+  - `types.ts` — `AgentDefinition` interface
+  - `index.ts` — Registry, `AgentName` type, `getAgent()` lookup
+  - `claude.ts` — Claude Code CLI command building and output parsing
+  - `codex.ts` — OpenAI Codex CLI command building and output parsing
 - `session.ts` — Session directory and log file management
 - `prompts.ts` — Prompt assembly, review/fix prompts, signal tokens
 - `validate.ts` — Config validation and CLI availability checks

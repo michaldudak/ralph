@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import type { AgentName } from './agent.ts';
+import { AGENT_NAMES, isAgentName, getAgent, type AgentName } from './agents/index.ts';
 
 export interface Config {
 	agent: AgentName;
@@ -18,22 +18,15 @@ export interface Config {
 	clean: boolean;
 }
 
-const AGENTS: AgentName[] = ['claude', 'codex'];
-
-const INSTALL_HINTS: Record<AgentName, string> = {
-	claude: 'npm i -g @anthropic-ai/claude-code',
-	codex: 'npm i -g @openai/codex',
-};
-
 /** Validates the CLI config, checking for valid agent names, prompt presence, numeric bounds, and CLI availability. */
 export function validateConfig(config: Config): void {
-	if (!AGENTS.includes(config.agent)) {
-		throw new Error(`Unknown agent: '${config.agent}'. Must be one of: ${AGENTS.join(', ')}`);
+	if (!isAgentName(config.agent)) {
+		throw new Error(`Unknown agent: '${config.agent}'. Must be one of: ${AGENT_NAMES.join(', ')}`);
 	}
 
-	if (config.reviewAgent && !AGENTS.includes(config.reviewAgent)) {
+	if (config.reviewAgent && !isAgentName(config.reviewAgent)) {
 		throw new Error(
-			`Unknown review agent: '${config.reviewAgent}'. Must be one of: ${AGENTS.join(', ')}`
+			`Unknown review agent: '${config.reviewAgent}'. Must be one of: ${AGENT_NAMES.join(', ')}`
 		);
 	}
 
@@ -57,9 +50,10 @@ export function validateConfig(config: Config): void {
 
 /** Verifies that the given agent's CLI binary exists on PATH, throwing with install instructions if not. */
 function checkCliAvailable(agent: AgentName): void {
+	const def = getAgent(agent);
 	try {
-		execFileSync('which', [agent], { stdio: 'ignore' });
+		execFileSync('which', [def.name], { stdio: 'ignore' });
 	} catch {
-		throw new Error(`'${agent}' CLI not found in PATH.\nInstall it with: ${INSTALL_HINTS[agent]}`);
+		throw new Error(`'${def.name}' CLI not found in PATH.\nInstall it with: ${def.installHint}`);
 	}
 }

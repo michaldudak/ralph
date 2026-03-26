@@ -16,6 +16,7 @@ export interface Config {
 	dryRun: boolean;
 	verbose: boolean;
 	clean: boolean;
+	noCommit: boolean;
 }
 
 /** Validates the CLI config, checking for valid agent names, prompt presence, numeric bounds, and CLI availability. */

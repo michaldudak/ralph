@@ -74,6 +74,7 @@ ralph todo.md -c
 | `-v, --verbose`        | off      | Show full agent output and assembled prompt                    |
 | `-d, --dry-run`        | off      | Print config and full prompt without running                   |
 | `-c, --clean`          | off      | Remove session data after a successful run                     |
+| `--no-commit`          | off      | Do not auto-commit between tasks (disables per-task review diffs) |
 
 ## How it works
 
@@ -94,16 +95,18 @@ flowchart TD
     D -- yes --> G{Task completed?}
     G -- no --> C
     G -- yes --> H{Review enabled?}
-    H -- no --> MARK[Resume dev agent to mark task complete] --> SELECT
+    H -- no --> SELECT
     H -- yes --> R[Spawn review agent — report findings]
     R --> I{Review passed?}
-    I -- yes --> MARK
+    I -- yes --> MARK[Resume dev agent to mark task complete] --> SELECT
     I -- no --> K{Max review cycles?}
     K -- yes --> MARK
     K -- no --> FIX[Resume dev agent to fix issues] --> R
 ```
 
 Each iteration spawns a **fresh agent process** with the same prompt but a **different codebase** — modified by previous iterations. The agent has no memory of prior runs but can see their effects. This creates a self-correcting loop where each iteration builds on (or fixes) the last.
+
+**Auto-commits:** When running inside a git repository, Ralph automatically commits changes after each completed task (prefixed with `ralph: iteration N`). This gives the review agent a clean per-task diff instead of a cumulative one. Ralph will refuse to auto-commit if the working tree already has uncommitted changes — commit or stash first. Use `--no-commit` to disable this behavior entirely.
 
 When review is enabled, the dev agent's session is preserved so it can be **resumed** with review findings. This gives the fix step full context of the original work without re-explaining everything.
 
@@ -118,7 +121,7 @@ The tasks file is a markdown checklist. Each line is a task:
 - [x] Set up the project structure
 ```
 
-The agent picks the first unchecked task (or uses the `--select` strategy), works on it, and signals that the task is done. When review is enabled, the dev agent does **not** mark the task as complete — instead, a review-fix cycle runs, and the dev agent marks the task complete only after the review passes (or max review cycles are exhausted).
+The agent picks the first unchecked task (or uses the `--select` strategy), works on it, and marks it as complete. When review is enabled, the dev agent does **not** mark the task as complete — instead, a review-fix cycle runs, and the dev agent is resumed to mark the task complete only after the review passes (or max review cycles are exhausted).
 
 The prompt is optional — if omitted, the agent relies entirely on the task descriptions. If provided, it's treated as a general instruction that applies to every iteration.
 
@@ -167,9 +170,9 @@ ralph todo.md -r codex --review-prompt review-criteria.md
 All session data is saved under `.ralph/sessions/<session_id>/`:
 
 ```
-.ralph/sessions/20260325_143022/
+.ralph/sessions/20260325_143022_a1b2/
 ├── meta.json             # session config
-├── prompt.md             # the prompt used
+├── prompt.md             # the assembled prompt sent to the agent
 ├── iter_1.txt            # output from iteration 1
 ├── iter_1.status         # OK | TIMEOUT | ERROR:N
 ├── iter_2.txt

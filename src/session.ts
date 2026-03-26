@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Config } from './validate.ts';
@@ -11,10 +12,11 @@ export interface Session {
 	cleanup(): Promise<void>;
 }
 
-/** Generates a timestamp-based session ID in YYYYMMDD_HHMMSS format. */
+/** Generates a session ID in YYYYMMDD_HHMMSS_XXXX format (timestamp + random suffix for parallel safety). */
 function sessionId(): string {
 	const now = new Date();
 	const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+	const suffix = randomBytes(2).toString('hex');
 	return [
 		now.getFullYear(),
 		pad(now.getMonth() + 1),
@@ -23,11 +25,13 @@ function sessionId(): string {
 		pad(now.getHours()),
 		pad(now.getMinutes()),
 		pad(now.getSeconds()),
+		'_',
+		suffix,
 	].join('');
 }
 
 /** Creates a new session directory under .ralph/sessions/, writes initial metadata and prompt, and returns a Session handle for saving iteration data, reviews, summaries, and cleaning up. */
-export async function createSession(config: Config): Promise<Session> {
+export async function createSession(config: Config, assembledPrompt: string): Promise<Session> {
 	const id = sessionId();
 	const dir = join(process.cwd(), '.ralph', 'sessions', id);
 	await mkdir(dir, { recursive: true });
@@ -43,7 +47,7 @@ export async function createSession(config: Config): Promise<Session> {
 	};
 
 	await writeFile(join(dir, 'meta.json'), JSON.stringify(meta, null, 2));
-	await writeFile(join(dir, 'prompt.md'), config.prompt);
+	await writeFile(join(dir, 'prompt.md'), assembledPrompt);
 
 	return {
 		id,

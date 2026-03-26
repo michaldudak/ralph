@@ -44,12 +44,13 @@ export function runAgent({
 
 		const chunks: Buffer[] = [];
 		let killed = false;
+		let exited = false;
 
 		const timer = setTimeout(() => {
 			killed = true;
 			child.kill('SIGTERM');
 			setTimeout(() => {
-				if (!child.killed) child.kill('SIGKILL');
+				if (!exited) child.kill('SIGKILL');
 			}, 5_000);
 		}, timeoutMs);
 
@@ -64,6 +65,7 @@ export function runAgent({
 		});
 
 		child.on('close', (code: number | null) => {
+			exited = true;
 			clearTimeout(timer);
 			const raw = Buffer.concat(chunks).toString('utf-8');
 			const parsed = def.parseOutput(raw);

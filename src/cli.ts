@@ -98,6 +98,11 @@ const argv = await yargs(hideBin(process.argv))
 		default: false,
 		describe: 'Remove session data after a successful run',
 	})
+	.option('no-commit', {
+		type: 'boolean',
+		default: false,
+		describe: 'Do not auto-commit between tasks (disables per-task review diffs)',
+	})
 	.conflicts('file', 'prompt')
 	.example('$0 todo.md', 'Tasks only — prompt lives in the tasks file')
 	.example('$0 todo.md -p "Work through the task list"', 'Tasks with a general prompt')
@@ -135,6 +140,7 @@ const config: Config = {
 	dryRun: argv.dryRun,
 	verbose: argv.verbose,
 	clean: argv.clean,
+	noCommit: argv.noCommit,
 };
 
 validateConfig(config);
@@ -144,7 +150,7 @@ if (config.dryRun) {
 	process.exit(0);
 }
 
-const session = await createSession(config);
+const session = await createSession(config, buildPrompt(config));
 
 // Handle Ctrl+C
 process.on('SIGINT', () => {

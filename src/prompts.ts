@@ -9,7 +9,10 @@ You are running as one iteration of an autonomous loop managed by ralph, a comma
 Each iteration spawns a fresh agent process — you have no memory of previous iterations, \
 but you can see their effects in the codebase. \
 Your job is to pick a single task from the task list, complete it, and signal completion. \
-A "task" is loosely defined and will be described in more detail below.`;
+A "task" is loosely defined and will be described in more detail below.
+
+IMPORTANT: Never quote, repeat, or reference the signal tags (ralph:task-done, ralph:all-done, ralph:review-done) \
+in explanations, code, or comments. Only emit them as actual completion signals at the very end of your response.`;
 
 /** Default review criteria used when no custom review prompt is provided. */
 export const DEFAULT_REVIEW_CRITERIA = `\
@@ -51,8 +54,12 @@ function buildTaskInstructions(
 		`\n\nThe ${tasksPath} file contains a list of tasks for you to complete. ` +
 		`${pickStrategy} Focus solely on that one task. ` +
 		`When you consider a task finished, mark it as completed.` +
-		`\n\nWhen you finish the current task, output exactly ${TASK_DONE_OPEN}${TASK_DONE_CLOSE} as the last thing in your response. ` +
-		`When there are no more pending tasks, output exactly ${ALL_DONE} instead.`
+		`\n\nWhen you finish the current task, output the following signal as the last thing in your response:\n` +
+		`${TASK_DONE_OPEN}\n` +
+		`<task>the exact text of the task you worked on, as it appears in the task file, so it can be unambiguously identified</task>\n` +
+		`<summary>a brief summary of the changes you made</summary>\n` +
+		`${TASK_DONE_CLOSE}\n` +
+		`\nWhen there are no more pending tasks, output exactly ${ALL_DONE} instead.`
 	);
 }
 
@@ -83,8 +90,12 @@ export function buildReviewPrompt(opts: {
 	summary: string;
 	tasksPath: string;
 	customPrompt?: string | null;
+	baselineCommit?: string | null;
 }): string {
 	const criteria = opts.customPrompt ?? DEFAULT_REVIEW_CRITERIA;
+	const diffInstruction = opts.baselineCommit
+		? `Run \`git diff ${opts.baselineCommit}\` to see exactly what this task changed. Do NOT fix code yourself — only report your findings.`
+		: `Check git log and git diff for recent changes. Do NOT fix code yourself — only report your findings.`;
 
 	return (
 		`You are a code reviewer running as a single iteration of a review loop managed by ralph. ` +
@@ -92,7 +103,7 @@ export function buildReviewPrompt(opts: {
 		`**Task:** ${opts.taskText}\n\n` +
 		`**Developer's summary of changes:**\n${opts.summary}\n\n` +
 		`**Review criteria:**\n${criteria}\n\n` +
-		`Check git log and git diff for recent changes. Do NOT fix code yourself — only report your findings.\n\n` +
+		`${diffInstruction}\n\n` +
 		`If you find issues that need to be addressed, describe them clearly. ` +
 		`Your findings will be passed back to the development agent for fixing.\n\n` +
 		`If the code looks good and all issues have been addressed, output exactly ${REVIEW_DONE} as the last thing in your response.`

@@ -20,11 +20,11 @@ export interface AgentResult {
 function buildCommand(
 	agent: AgentName,
 	prompt: string,
-	model?: string | null,
+	model?: string | null
 ): { cmd: string; args: string[] } {
 	switch (agent) {
 		case 'claude': {
-			const args = ['-p', prompt, '--output-format', 'text', '--dangerously-skip-permissions'];
+			const args = ['-p', prompt, '--output-format', 'text', '--permission-mode', 'bypassPermissions'];
 			if (model) args.push('--model', model);
 			return { cmd: 'claude', args };
 		}
